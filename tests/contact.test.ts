@@ -1,0 +1,10 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { validate } from "../src/lib/validation";
+import { onRequestPost } from "../functions/api/contact";
+const good = { name:"Test User", email:"a@example.com", type:"General", message:"A sufficiently long test message." };
+const env = { RESEND_API_KEY:"test", CONTACT_FROM:"a@example.com", CONTACT_TO:"b@example.com" };
+const req = (body:unknown, origin="https://x.test") => new Request("https://x.test/api/contact",{method:"POST",headers:{Origin:origin},body:JSON.stringify(body)});
+test("validation", () => { assert.equal(validate(good).errors.length, 0); assert.ok(validate({}).errors.length >= 4); assert.ok(validate({...good,website:"spam"}).errors.length); });
+test("unconfigured never succeeds", async () => assert.equal((await onRequestPost({request:req(good),env:{}})).status, 503));
+test("foreign origin and null body refused", async () => { assert.equal((await onRequestPost({request:req(good,"https://evil.test"),env})).status, 403); assert.equal((await onRequestPost({request:req(null),env})).status, 400); });
+test("provider result is honoured (mocked)", async (t) => { const m = t.mock.method(globalThis,"fetch",async()=>new Response("",{status:500})); assert.equal((await onRequestPost({request:req(good),env})).status, 502); m.mock.mockImplementation(async()=>new Response("{}")); assert.equal((await onRequestPost({request:req(good),env})).status, 200); });
